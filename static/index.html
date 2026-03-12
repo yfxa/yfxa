@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sketch to CAD</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+        background: #1a1a2e;
+        color: #e0e0e0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        overflow: hidden;
+        touch-action: none;
+        height: 100vh;
+        width: 100vw;
+    }
+
+    #toolbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 52px;
+        background: #16213e;
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        gap: 8px;
+        z-index: 100;
+        border-bottom: 1px solid #0f3460;
+    }
+
+    #toolbar button {
+        background: #0f3460;
+        color: #e0e0e0;
+        border: 1px solid #533483;
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-size: 14px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    #toolbar button:active, #toolbar button.active {
+        background: #533483;
+        border-color: #e94560;
+    }
+
+    #toolbar .spacer { flex: 1; }
+
+    #status {
+        font-size: 12px;
+        color: #888;
+        white-space: nowrap;
+    }
+
+    #status.connected { color: #4ecca3; }
+    #status.disconnected { color: #e94560; }
+
+    #canvas-container {
+        position: fixed;
+        top: 52px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+    }
+
+    #sketch-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #1a1a2e;
+    }
+
+    #grid-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+
+    #layer-select {
+        background: #0f3460;
+        color: #e0e0e0;
+        border: 1px solid #533483;
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-size: 14px;
+    }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+    <button id="btn-line" class="active" data-tool="line">Line</button>
+    <button id="btn-polyline" data-tool="polyline">Polyline</button>
+    <button id="btn-freehand" data-tool="freehand">Freehand</button>
+    <button id="btn-circle" data-tool="circle">Circle</button>
+    <button id="btn-arc" data-tool="arc">Arc</button>
+    <div class="spacer"></div>
+    <select id="layer-select">
+        <option value="Default">Default</option>
+        <option value="Construction">Construction</option>
+        <option value="Annotation">Annotation</option>
+    </select>
+    <button id="btn-undo">Undo</button>
+    <button id="btn-clear">Clear</button>
+    <span id="status" class="disconnected">Disconnected</span>
+</div>
+
+<div id="canvas-container">
+    <canvas id="grid-canvas"></canvas>
+    <canvas id="sketch-canvas"></canvas>
+</div>
+
+<script>
+(function() {
+    "use strict";
+
+    // --- Configuration ---
+    const WS_RECONNECT_DELAY = 2000;
+    const STROKE_COLOR = "#4ecca3";
+    const PREVIEW_COLOR = "rgba(78, 204, 163, 0.5)";
+    const GRID_COLOR = "rgba(255, 255, 255, 0.04)";
+    const GRID_SPACING = 50;
+    const SEND_THROTTLE_MS = 30;
+
+    // --- State ---
+    let ws = null;
+    let connected = false;
+    let currentTool = "line";
+    let currentStroke = null;
+    let strokes = [];
+    let isDrawing = false;
+    let lastSendTime = 0;
+
+    // --- Canvas setup ---
+    const sketchCanvas = document.getElementById("sketch-canvas");
+    const gridCanvas = document.getElementById("grid-canvas");
+    const ctx = sketchCanvas.getContext("2d");
+    const gridCtx = gridCanvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+
+    function resizeCanvases() {
+        const container = document.getElementById("canvas-container");
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        const dpr = window.devicePixelRatio || 1;
+
+        for (const c of [sketchCanvas, gridCanvas]) {
+            c.width = w * dpr;
+            c.height = h * dpr;
+            c.style.width = w + "px";
+            c.style.height = h + "px";
+            c.getContext("2d").scale(dpr, dpr);
+        }
+
+        drawGrid();
+        redrawStrokes();
+    }
+
+    function drawGrid() {
+        const w = gridCanvas.clientWidth;
+        const h = gridCanvas.clientHeight;
+        gridCtx.clearRect(0, 0, w, h);
+        gridCtx.strokeStyle = GRID_COLOR;
+        gridCtx.lineWidth = 1;
+
+        for (let x = 0; x < w; x += GRID_SPACING) {
+            gridCtx.beginPath();
+            gridCtx.moveTo(x, 0);
+            gridCtx.lineTo(x, h);
+            gridCtx.stroke();
+        }
+        for (let y = 0; y < h; y += GRID_SPACING) {
+            gridCtx.beginPath();
+            gridCtx.moveTo(0, y);
+            gridCtx.lineTo(w, y);
+            gridCtx.stroke();
+        }
+    }
+
+    // --- Drawing ---
+    function redrawStrokes() {
+        const w = sketchCanvas.clientWidth;
+        const h = sketchCanvas.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        for (const s of strokes) {
+            drawStrokeOnCanvas(s, STROKE_COLOR, 2);
+        }
+    }
+
+    function drawStrokeOnCanvas(stroke, color, width) {
+        if (!stroke || !stroke.points || stroke.points.length < 1) return;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        if (stroke.tool === "circle" && stroke.points.length >= 2) {
+            const p0 = stroke.points[0];
+            const p1 = stroke.points[stroke.points.length - 1];
+            const r = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+            ctx.beginPath();
+            ctx.arc(p0.x, p0.y, r, 0, Math.PI * 2);
+            ctx.stroke();
+            return;
+        }
+
+        if (stroke.tool === "line" && stroke.points.length >= 2) {
+            const p0 = stroke.points[0];
+            const p1 = stroke.points[stroke.points.length - 1];
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+            return;
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+        for (let i = 1; i < stroke.points.length; i++) {
+            ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+        }
+        ctx.stroke();
+    }
+
+    // --- Pointer events ---
+    function getPointerPos(e) {
+        const rect = sketchCanvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    sketchCanvas.addEventListener("pointerdown", function(e) {
+        e.preventDefault();
+        sketchCanvas.setPointerCapture(e.pointerId);
+        isDrawing = true;
+
+        const pos = getPointerPos(e);
+        currentStroke = {
+            tool: currentTool,
+            layer: document.getElementById("layer-select").value,
+            points: [pos],
+        };
+    });
+
+    sketchCanvas.addEventListener("pointermove", function(e) {
+        if (!isDrawing || !currentStroke) return;
+        e.preventDefault();
+
+        const pos = getPointerPos(e);
+        currentStroke.points.push(pos);
+
+        // Redraw with preview
+        redrawStrokes();
+        drawStrokeOnCanvas(currentStroke, PREVIEW_COLOR, 2);
+
+        // Throttled send of in-progress stroke
+        const now = Date.now();
+        if (now - lastSendTime > SEND_THROTTLE_MS) {
+            sendStroke(currentStroke, false);
+            lastSendTime = now;
+        }
+    });
+
+    sketchCanvas.addEventListener("pointerup", function(e) {
+        if (!isDrawing || !currentStroke) return;
+        e.preventDefault();
+        isDrawing = false;
+
+        if (currentStroke.points.length >= 2) {
+            strokes.push(currentStroke);
+            sendStroke(currentStroke, true);
+        }
+
+        currentStroke = null;
+        redrawStrokes();
+    });
+
+    sketchCanvas.addEventListener("pointercancel", function() {
+        isDrawing = false;
+        currentStroke = null;
+        redrawStrokes();
+    });
+
+    // --- WebSocket ---
+    function connectWebSocket() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const url = protocol + "//" + location.hostname + ":" + (parseInt(location.port) + 1);
+
+        ws = new WebSocket(url);
+
+        ws.onopen = function() {
+            connected = true;
+            statusEl.textContent = "Connected";
+            statusEl.className = "connected";
+        };
+
+        ws.onclose = function() {
+            connected = false;
+            statusEl.textContent = "Disconnected";
+            statusEl.className = "disconnected";
+            setTimeout(connectWebSocket, WS_RECONNECT_DELAY);
+        };
+
+        ws.onerror = function() {
+            ws.close();
+        };
+
+        ws.onmessage = function(e) {
+            // Handle messages from server (e.g. confirmations)
+            try {
+                const msg = JSON.parse(e.data);
+                if (msg.type === "ack") {
+                    statusEl.textContent = "Connected - Synced";
+                }
+            } catch (_) {}
+        };
+    }
+
+    function sendStroke(stroke, finalized) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+        const msg = {
+            type: finalized ? "stroke_complete" : "stroke_progress",
+            tool: stroke.tool,
+            layer: stroke.layer,
+            points: stroke.points,
+            canvas_width: sketchCanvas.clientWidth,
+            canvas_height: sketchCanvas.clientHeight,
+        };
+
+        ws.send(JSON.stringify(msg));
+    }
+
+    // --- Toolbar ---
+    document.querySelectorAll("#toolbar button[data-tool]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+            document.querySelectorAll("#toolbar button[data-tool]").forEach(function(b) {
+                b.classList.remove("active");
+            });
+            btn.classList.add("active");
+            currentTool = btn.dataset.tool;
+        });
+    });
+
+    document.getElementById("btn-undo").addEventListener("click", function() {
+        if (strokes.length === 0) return;
+        const removed = strokes.pop();
+        redrawStrokes();
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "undo" }));
+        }
+    });
+
+    document.getElementById("btn-clear").addEventListener("click", function() {
+        strokes = [];
+        redrawStrokes();
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "clear" }));
+        }
+    });
+
+    // Prevent default touch behaviors
+    document.addEventListener("touchmove", function(e) { e.preventDefault(); }, { passive: false });
+
+    // --- Init ---
+    window.addEventListener("resize", resizeCanvases);
+    resizeCanvases();
+    connectWebSocket();
+})();
+</script>
+</body>
+</html>
