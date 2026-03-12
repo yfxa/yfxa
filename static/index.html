@@ -4,379 +4,643 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sketch to CAD</title>
 <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
     body {
-        background: #1a1a2e;
+        background: #111;
         color: #e0e0e0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro", sans-serif;
         overflow: hidden;
         touch-action: none;
         height: 100vh;
+        height: 100dvh;
         width: 100vw;
     }
 
+    /* ---- Toolbar ---- */
     #toolbar {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 52px;
-        background: #16213e;
+        top: 0; left: 0; right: 0;
+        height: 54px;
+        background: #1a1a1a;
         display: flex;
         align-items: center;
-        padding: 0 12px;
-        gap: 8px;
+        padding: 0 8px;
+        gap: 5px;
         z-index: 100;
-        border-bottom: 1px solid #0f3460;
+        border-bottom: 1px solid #333;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
-    #toolbar button {
-        background: #0f3460;
-        color: #e0e0e0;
-        border: 1px solid #533483;
-        border-radius: 6px;
-        padding: 8px 14px;
-        font-size: 14px;
-        cursor: pointer;
-        white-space: nowrap;
+    #toolbar::-webkit-scrollbar { display: none; }
+
+    .tb {
+        background: #2a2a2a; color: #ccc; border: 1px solid #444;
+        border-radius: 8px; padding: 7px 11px; font-size: 13px;
+        cursor: pointer; white-space: nowrap; flex-shrink: 0;
+        transition: background 0.15s, border-color 0.15s;
+    }
+    .tb:active, .tb.active { background: #4a3a6a; border-color: #7c5cbf; color: #fff; }
+    .tb.export-btn { background: #1a4a2a; border-color: #2a7a4a; }
+    .tb.export-btn:active { background: #2a7a4a; }
+    .tb.danger { background: #4a1a1a; border-color: #7a2a2a; }
+    .tb.danger:active { background: #7a2a2a; }
+
+    .sep { width: 1px; height: 28px; background: #333; flex-shrink: 0; }
+
+    select.tb {
+        -webkit-appearance: none; appearance: none;
+        padding-right: 20px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23999'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 6px center;
     }
 
-    #toolbar button:active, #toolbar button.active {
-        background: #533483;
-        border-color: #e94560;
-    }
+    #stroke-count { font-size: 11px; color: #666; white-space: nowrap; flex-shrink: 0; }
 
-    #toolbar .spacer { flex: 1; }
-
-    #status {
-        font-size: 12px;
-        color: #888;
-        white-space: nowrap;
-    }
-
-    #status.connected { color: #4ecca3; }
-    #status.disconnected { color: #e94560; }
-
+    /* ---- Canvas ---- */
     #canvas-container {
         position: fixed;
-        top: 52px;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        top: 54px; left: 0; right: 0; bottom: 0;
     }
 
-    #sketch-canvas {
-        width: 100%;
-        height: 100%;
-        display: block;
-        background: #1a1a2e;
-    }
-
-    #grid-canvas {
+    canvas {
         position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+    }
+
+    #grid-canvas { pointer-events: none; z-index: 0; }
+    #sketch-canvas { z-index: 1; }
+    #preview-canvas { pointer-events: none; z-index: 2; }
+
+    /* ---- Toast ---- */
+    #toast {
+        position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+        background: #333; color: #fff; padding: 10px 20px; border-radius: 10px;
+        font-size: 14px; z-index: 200; opacity: 0;
+        transition: opacity 0.3s;
         pointer-events: none;
     }
+    #toast.show { opacity: 1; }
 
-    #layer-select {
-        background: #0f3460;
-        color: #e0e0e0;
-        border: 1px solid #533483;
-        border-radius: 6px;
-        padding: 6px 8px;
-        font-size: 14px;
+    /* ---- Settings modal ---- */
+    #settings-overlay {
+        display: none;
+        position: fixed; inset: 0;
+        background: rgba(0,0,0,0.7);
+        z-index: 300;
+        justify-content: center;
+        align-items: center;
+    }
+    #settings-overlay.open { display: flex; }
+
+    #settings-panel {
+        background: #222; border-radius: 14px;
+        padding: 24px; width: 320px; max-width: 90vw;
+        border: 1px solid #444;
+    }
+    #settings-panel h2 { font-size: 18px; margin-bottom: 16px; }
+    .setting-row {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-bottom: 14px;
+    }
+    .setting-row label { font-size: 14px; color: #aaa; }
+    .setting-row input, .setting-row select {
+        background: #333; color: #fff; border: 1px solid #555;
+        border-radius: 6px; padding: 6px 10px; font-size: 14px; width: 120px;
+        text-align: right;
+    }
+    #settings-close {
+        width: 100%; padding: 10px; margin-top: 8px;
+        background: #4a3a6a; color: #fff; border: none; border-radius: 8px;
+        font-size: 15px; cursor: pointer;
     }
 </style>
 </head>
 <body>
 
 <div id="toolbar">
-    <button id="btn-line" class="active" data-tool="line">Line</button>
-    <button id="btn-polyline" data-tool="polyline">Polyline</button>
-    <button id="btn-freehand" data-tool="freehand">Freehand</button>
-    <button id="btn-circle" data-tool="circle">Circle</button>
-    <button id="btn-arc" data-tool="arc">Arc</button>
-    <div class="spacer"></div>
-    <select id="layer-select">
-        <option value="Default">Default</option>
-        <option value="Construction">Construction</option>
-        <option value="Annotation">Annotation</option>
+    <button class="tb active" data-tool="line">Line</button>
+    <button class="tb" data-tool="polyline">Poly</button>
+    <button class="tb" data-tool="freehand">Free</button>
+    <button class="tb" data-tool="circle">Circle</button>
+    <button class="tb" data-tool="arc">Arc</button>
+    <button class="tb" data-tool="rect">Rect</button>
+    <div class="sep"></div>
+    <select class="tb" id="layer-select">
+        <option value="0">Default</option>
+        <option value="Construction">Construct</option>
+        <option value="Annotation">Annotate</option>
     </select>
-    <button id="btn-undo">Undo</button>
-    <button id="btn-clear">Clear</button>
-    <span id="status" class="disconnected">Disconnected</span>
+    <div class="sep"></div>
+    <button class="tb" id="btn-undo">Undo</button>
+    <button class="tb danger" id="btn-clear">Clear</button>
+    <div class="sep"></div>
+    <button class="tb export-btn" id="btn-dxf">Export DXF</button>
+    <button class="tb" id="btn-settings">&#9881;</button>
+    <span id="stroke-count">0 strokes</span>
 </div>
 
 <div id="canvas-container">
     <canvas id="grid-canvas"></canvas>
     <canvas id="sketch-canvas"></canvas>
+    <canvas id="preview-canvas"></canvas>
+</div>
+
+<div id="toast"></div>
+
+<div id="settings-overlay">
+    <div id="settings-panel">
+        <h2>Settings</h2>
+        <div class="setting-row">
+            <label>Scale (px to units)</label>
+            <input type="number" id="set-scale" value="0.1" step="0.01" min="0.001">
+        </div>
+        <div class="setting-row">
+            <label>Units</label>
+            <select id="set-units">
+                <option value="mm">Millimeters</option>
+                <option value="cm">Centimeters</option>
+                <option value="m">Meters</option>
+                <option value="in">Inches</option>
+                <option value="ft">Feet</option>
+            </select>
+        </div>
+        <div class="setting-row">
+            <label>Simplify strength</label>
+            <select id="set-simplify">
+                <option value="0.002">Light</option>
+                <option value="0.005" selected>Medium</option>
+                <option value="0.012">Heavy</option>
+            </select>
+        </div>
+        <div class="setting-row">
+            <label>Grid spacing (px)</label>
+            <input type="number" id="set-grid" value="50" step="10" min="10" max="200">
+        </div>
+        <div class="setting-row">
+            <label>Snap to grid</label>
+            <select id="set-snap">
+                <option value="0">Off</option>
+                <option value="1">On</option>
+            </select>
+        </div>
+        <button id="settings-close">Done</button>
+    </div>
 </div>
 
 <script>
 (function() {
-    "use strict";
+"use strict";
 
-    // --- Configuration ---
-    const WS_RECONNECT_DELAY = 2000;
-    const STROKE_COLOR = "#4ecca3";
-    const PREVIEW_COLOR = "rgba(78, 204, 163, 0.5)";
-    const GRID_COLOR = "rgba(255, 255, 255, 0.04)";
-    const GRID_SPACING = 50;
-    const SEND_THROTTLE_MS = 30;
+// =====================================================================
+// CONFIG
+// =====================================================================
+let CFG = {
+    scale: 0.1,
+    simplifyEpsilon: 0.005,
+    gridSpacing: 50,
+    snapToGrid: false,
+    units: "mm",
+};
 
-    // --- State ---
-    let ws = null;
-    let connected = false;
-    let currentTool = "line";
-    let currentStroke = null;
-    let strokes = [];
-    let isDrawing = false;
-    let lastSendTime = 0;
+const COLORS = {
+    stroke: "#4ecca3",
+    preview: "rgba(78,204,163,0.5)",
+    grid: "rgba(255,255,255,0.05)",
+    gridMajor: "rgba(255,255,255,0.10)",
+};
 
-    // --- Canvas setup ---
-    const sketchCanvas = document.getElementById("sketch-canvas");
-    const gridCanvas = document.getElementById("grid-canvas");
-    const ctx = sketchCanvas.getContext("2d");
-    const gridCtx = gridCanvas.getContext("2d");
-    const statusEl = document.getElementById("status");
+// =====================================================================
+// STATE
+// =====================================================================
+let currentTool = "line";
+let currentStroke = null;
+let strokes = []; // each: {tool, layer, points:[], vectorized:{}}
+let isDrawing = false;
 
-    function resizeCanvases() {
-        const container = document.getElementById("canvas-container");
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        const dpr = window.devicePixelRatio || 1;
+// =====================================================================
+// CANVAS SETUP
+// =====================================================================
+const sketchCanvas = document.getElementById("sketch-canvas");
+const gridCanvas = document.getElementById("grid-canvas");
+const previewCanvas = document.getElementById("preview-canvas");
+const ctx = sketchCanvas.getContext("2d");
+const gridCtx = gridCanvas.getContext("2d");
+const prevCtx = previewCanvas.getContext("2d");
 
-        for (const c of [sketchCanvas, gridCanvas]) {
-            c.width = w * dpr;
-            c.height = h * dpr;
-            c.style.width = w + "px";
-            c.style.height = h + "px";
-            c.getContext("2d").scale(dpr, dpr);
-        }
-
-        drawGrid();
-        redrawStrokes();
+function resizeCanvases() {
+    const c = document.getElementById("canvas-container");
+    const w = c.clientWidth, h = c.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    for (const cv of [sketchCanvas, gridCanvas, previewCanvas]) {
+        cv.width = w * dpr; cv.height = h * dpr;
+        cv.style.width = w + "px"; cv.style.height = h + "px";
+        cv.getContext("2d").scale(dpr, dpr);
     }
+    drawGrid();
+    redrawStrokes();
+}
 
-    function drawGrid() {
-        const w = gridCanvas.clientWidth;
-        const h = gridCanvas.clientHeight;
-        gridCtx.clearRect(0, 0, w, h);
-        gridCtx.strokeStyle = GRID_COLOR;
+function drawGrid() {
+    const w = gridCanvas.clientWidth, h = gridCanvas.clientHeight;
+    const sp = CFG.gridSpacing;
+    gridCtx.clearRect(0, 0, w, h);
+    for (let x = 0; x <= w; x += sp) {
+        gridCtx.strokeStyle = (x % (sp * 5) === 0) ? COLORS.gridMajor : COLORS.grid;
         gridCtx.lineWidth = 1;
+        gridCtx.beginPath(); gridCtx.moveTo(x, 0); gridCtx.lineTo(x, h); gridCtx.stroke();
+    }
+    for (let y = 0; y <= h; y += sp) {
+        gridCtx.strokeStyle = (y % (sp * 5) === 0) ? COLORS.gridMajor : COLORS.grid;
+        gridCtx.beginPath(); gridCtx.moveTo(0, y); gridCtx.lineTo(w, y); gridCtx.stroke();
+    }
+}
 
-        for (let x = 0; x < w; x += GRID_SPACING) {
-            gridCtx.beginPath();
-            gridCtx.moveTo(x, 0);
-            gridCtx.lineTo(x, h);
-            gridCtx.stroke();
+// =====================================================================
+// DRAWING
+// =====================================================================
+function redrawStrokes() {
+    const w = sketchCanvas.clientWidth, h = sketchCanvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    for (const s of strokes) drawVectorized(ctx, s.vectorized, COLORS.stroke, 1.5);
+    updateCount();
+}
+
+function drawVectorized(c, v, color, width) {
+    if (!v) return;
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+
+    if (v.type === "line") {
+        c.beginPath();
+        c.moveTo(v.start[0], v.start[1]);
+        c.lineTo(v.end[0], v.end[1]);
+        c.stroke();
+    } else if (v.type === "polyline") {
+        if (v.points.length < 2) return;
+        c.beginPath();
+        c.moveTo(v.points[0][0], v.points[0][1]);
+        for (let i = 1; i < v.points.length; i++) c.lineTo(v.points[i][0], v.points[i][1]);
+        c.stroke();
+    } else if (v.type === "circle") {
+        c.beginPath();
+        c.arc(v.center[0], v.center[1], v.radius, 0, Math.PI * 2);
+        c.stroke();
+    } else if (v.type === "arc") {
+        // Draw arc through 3 points by computing circle
+        const arc = computeArcParams(v.start, v.mid, v.end);
+        if (arc) {
+            c.beginPath();
+            c.arc(arc.cx, arc.cy, arc.r, arc.startAngle, arc.endAngle, arc.ccw);
+            c.stroke();
+        } else {
+            // Fallback: straight line
+            c.beginPath(); c.moveTo(v.start[0], v.start[1]); c.lineTo(v.end[0], v.end[1]); c.stroke();
         }
-        for (let y = 0; y < h; y += GRID_SPACING) {
-            gridCtx.beginPath();
-            gridCtx.moveTo(0, y);
-            gridCtx.lineTo(w, y);
-            gridCtx.stroke();
+    } else if (v.type === "rect") {
+        c.beginPath();
+        c.rect(v.x, v.y, v.w, v.h);
+        c.stroke();
+    }
+}
+
+function drawPreview(stroke) {
+    const w = previewCanvas.clientWidth, h = previewCanvas.clientHeight;
+    prevCtx.clearRect(0, 0, w, h);
+    if (!stroke || stroke.points.length < 2) return;
+    const v = vectorize(stroke.points, stroke.tool);
+    drawVectorized(prevCtx, v, COLORS.preview, 2);
+}
+
+function computeArcParams(p1, p2, p3) {
+    const ax = p1[0], ay = p1[1], bx = p2[0], by = p2[1], cx = p3[0], cy = p3[1];
+    const D = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(D) < 1e-10) return null;
+    const ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / D;
+    const uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / D;
+    const r = Math.hypot(ax - ux, ay - uy);
+    let a1 = Math.atan2(ay - uy, ax - ux);
+    let a2 = Math.atan2(by - uy, bx - ux);
+    let a3 = Math.atan2(cy - uy, cx - ux);
+    // Determine direction
+    const cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const ccw = cross > 0;
+    return { cx: ux, cy: uy, r, startAngle: a1, endAngle: a3, ccw };
+}
+
+// =====================================================================
+// VECTORIZATION (runs entirely in the browser)
+// =====================================================================
+function vectorize(points, tool) {
+    const pts = points.map(p => [p.x, p.y]);
+    if (pts.length < 2) return null;
+
+    switch (tool) {
+        case "line": return { type: "line", start: pts[0], end: pts[pts.length - 1] };
+        case "polyline": return { type: "polyline", points: douglasPeucker(pts, CFG.simplifyEpsilon * 2) };
+        case "freehand": return { type: "polyline", points: douglasPeucker(pts, CFG.simplifyEpsilon) };
+        case "circle": {
+            const c = pts[0], last = pts[pts.length - 1];
+            return { type: "circle", center: c, radius: Math.hypot(last[0] - c[0], last[1] - c[1]) };
+        }
+        case "arc": {
+            return { type: "arc", start: pts[0], mid: pts[Math.floor(pts.length / 2)], end: pts[pts.length - 1] };
+        }
+        case "rect": {
+            const p0 = pts[0], p1 = pts[pts.length - 1];
+            const x = Math.min(p0[0], p1[0]), y = Math.min(p0[1], p1[1]);
+            return { type: "rect", x, y, w: Math.abs(p1[0] - p0[0]), h: Math.abs(p1[1] - p0[1]) };
+        }
+        default: return { type: "polyline", points: douglasPeucker(pts, CFG.simplifyEpsilon) };
+    }
+}
+
+function douglasPeucker(pts, epsilonFrac) {
+    const n = pts.length;
+    if (n <= 2) return pts;
+    // Epsilon relative to bounding box diagonal
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of pts) { minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]); maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); }
+    const diag = Math.hypot(maxX - minX, maxY - minY);
+    const epsilon = Math.max(diag * epsilonFrac, 1.0);
+
+    const keep = new Uint8Array(n);
+    keep[0] = 1; keep[n - 1] = 1;
+    const stack = [[0, n - 1]];
+    while (stack.length) {
+        const [start, end] = stack.pop();
+        if (end - start < 2) continue;
+        let maxDist = 0, maxIdx = start;
+        const sx = pts[end][0] - pts[start][0], sy = pts[end][1] - pts[start][1];
+        const segLen = Math.hypot(sx, sy);
+
+        for (let i = start + 1; i < end; i++) {
+            let d;
+            if (segLen < 1e-12) {
+                d = Math.hypot(pts[i][0] - pts[start][0], pts[i][1] - pts[start][1]);
+            } else {
+                const t = Math.max(0, Math.min(1, ((pts[i][0] - pts[start][0]) * sx + (pts[i][1] - pts[start][1]) * sy) / (segLen * segLen)));
+                const px = pts[start][0] + t * sx, py = pts[start][1] + t * sy;
+                d = Math.hypot(pts[i][0] - px, pts[i][1] - py);
+            }
+            if (d > maxDist) { maxDist = d; maxIdx = i; }
+        }
+        if (maxDist > epsilon) {
+            keep[maxIdx] = 1;
+            stack.push([start, maxIdx], [maxIdx, end]);
+        }
+    }
+    const result = [];
+    for (let i = 0; i < n; i++) if (keep[i]) result.push(pts[i]);
+    return result;
+}
+
+// =====================================================================
+// SNAP
+// =====================================================================
+function snap(pos) {
+    if (!CFG.snapToGrid) return pos;
+    const s = CFG.gridSpacing;
+    return { x: Math.round(pos.x / s) * s, y: Math.round(pos.y / s) * s };
+}
+
+// =====================================================================
+// POINTER EVENTS
+// =====================================================================
+function getPos(e) {
+    const r = sketchCanvas.getBoundingClientRect();
+    return snap({ x: e.clientX - r.left, y: e.clientY - r.top });
+}
+
+sketchCanvas.addEventListener("pointerdown", function(e) {
+    e.preventDefault();
+    sketchCanvas.setPointerCapture(e.pointerId);
+    isDrawing = true;
+    currentStroke = { tool: currentTool, layer: document.getElementById("layer-select").value, points: [getPos(e)] };
+});
+
+sketchCanvas.addEventListener("pointermove", function(e) {
+    if (!isDrawing || !currentStroke) return;
+    e.preventDefault();
+    currentStroke.points.push(getPos(e));
+    drawPreview(currentStroke);
+});
+
+sketchCanvas.addEventListener("pointerup", function(e) {
+    if (!isDrawing || !currentStroke) return;
+    e.preventDefault();
+    isDrawing = false;
+    if (currentStroke.points.length >= 2) {
+        currentStroke.vectorized = vectorize(currentStroke.points, currentStroke.tool);
+        strokes.push(currentStroke);
+    }
+    currentStroke = null;
+    prevCtx.clearRect(0, 0, previewCanvas.clientWidth, previewCanvas.clientHeight);
+    redrawStrokes();
+});
+
+sketchCanvas.addEventListener("pointercancel", function() {
+    isDrawing = false; currentStroke = null;
+    prevCtx.clearRect(0, 0, previewCanvas.clientWidth, previewCanvas.clientHeight);
+    redrawStrokes();
+});
+
+// =====================================================================
+// DXF EXPORT (generates a valid DXF file entirely in the browser)
+// =====================================================================
+function exportDXF() {
+    if (strokes.length === 0) { toast("Nothing to export"); return; }
+
+    const sc = CFG.scale;
+    const layers = new Set(strokes.map(s => s.layer));
+
+    let dxf = "";
+    const w = (s) => { dxf += s + "\r\n"; };
+
+    // -- Header
+    w("0"); w("SECTION"); w("2"); w("HEADER");
+    w("9"); w("$INSUNITS"); w("70");
+    const unitMap = { mm: "4", cm: "5", m: "6", in: "1", ft: "2" };
+    w(unitMap[CFG.units] || "4");
+    w("0"); w("ENDSEC");
+
+    // -- Tables (layers)
+    w("0"); w("SECTION"); w("2"); w("TABLES");
+    w("0"); w("TABLE"); w("2"); w("LAYER");
+    w("70"); w(String(layers.size));
+    const layerColors = { "0": 7, "Construction": 8, "Annotation": 1 };
+    for (const lyr of layers) {
+        w("0"); w("LAYER");
+        w("2"); w(lyr === "0" ? "0" : lyr);
+        w("70"); w("0");
+        w("62"); w(String(layerColors[lyr] || 7));
+        w("6"); w("CONTINUOUS");
+    }
+    w("0"); w("ENDTAB");
+    w("0"); w("ENDSEC");
+
+    // -- Entities
+    w("0"); w("SECTION"); w("2"); w("ENTITIES");
+
+    for (const s of strokes) {
+        const v = s.vectorized;
+        if (!v) continue;
+        const lyr = s.layer === "0" ? "0" : s.layer;
+
+        if (v.type === "line") {
+            w("0"); w("LINE");
+            w("8"); w(lyr);
+            w("10"); w(String(v.start[0] * sc));
+            w("20"); w(String(-v.start[1] * sc));
+            w("30"); w("0");
+            w("11"); w(String(v.end[0] * sc));
+            w("21"); w(String(-v.end[1] * sc));
+            w("31"); w("0");
+
+        } else if (v.type === "polyline") {
+            w("0"); w("LWPOLYLINE");
+            w("8"); w(lyr);
+            w("90"); w(String(v.points.length));
+            w("70"); w("0"); // open polyline
+            for (const p of v.points) {
+                w("10"); w(String(p[0] * sc));
+                w("20"); w(String(-p[1] * sc));
+            }
+
+        } else if (v.type === "circle") {
+            w("0"); w("CIRCLE");
+            w("8"); w(lyr);
+            w("10"); w(String(v.center[0] * sc));
+            w("20"); w(String(-v.center[1] * sc));
+            w("30"); w("0");
+            w("40"); w(String(v.radius * sc));
+
+        } else if (v.type === "arc") {
+            const arc = computeArcParams(v.start, v.mid, v.end);
+            if (arc) {
+                let sa = arc.startAngle * 180 / Math.PI;
+                let ea = arc.endAngle * 180 / Math.PI;
+                // DXF arcs go CCW; flip Y means we mirror angles
+                sa = -sa; ea = -ea;
+                if (sa < 0) sa += 360; if (ea < 0) ea += 360;
+                // Swap if needed for CCW
+                if (arc.ccw) { const t = sa; sa = ea; ea = t; }
+                w("0"); w("ARC");
+                w("8"); w(lyr);
+                w("10"); w(String(arc.cx * sc));
+                w("20"); w(String(-arc.cy * sc));
+                w("30"); w("0");
+                w("40"); w(String(arc.r * sc));
+                w("50"); w(String(sa));
+                w("51"); w(String(ea));
+            }
+
+        } else if (v.type === "rect") {
+            // Rectangle as closed LWPOLYLINE
+            const x1 = v.x * sc, y1 = -v.y * sc;
+            const x2 = (v.x + v.w) * sc, y2 = -(v.y + v.h) * sc;
+            w("0"); w("LWPOLYLINE");
+            w("8"); w(lyr);
+            w("90"); w("4");
+            w("70"); w("1"); // closed
+            w("10"); w(String(x1)); w("20"); w(String(y1));
+            w("10"); w(String(x2)); w("20"); w(String(y1));
+            w("10"); w(String(x2)); w("20"); w(String(y2));
+            w("10"); w(String(x1)); w("20"); w(String(y2));
         }
     }
 
-    // --- Drawing ---
-    function redrawStrokes() {
-        const w = sketchCanvas.clientWidth;
-        const h = sketchCanvas.clientHeight;
-        ctx.clearRect(0, 0, w, h);
+    w("0"); w("ENDSEC");
+    w("0"); w("EOF");
 
-        for (const s of strokes) {
-            drawStrokeOnCanvas(s, STROKE_COLOR, 2);
-        }
-    }
+    // Download
+    const blob = new Blob([dxf], { type: "application/dxf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sketch_" + new Date().toISOString().slice(0, 19).replace(/[:-]/g, "") + ".dxf";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast("DXF exported! Open in Rhino.");
+}
 
-    function drawStrokeOnCanvas(stroke, color, width) {
-        if (!stroke || !stroke.points || stroke.points.length < 1) return;
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-
-        if (stroke.tool === "circle" && stroke.points.length >= 2) {
-            const p0 = stroke.points[0];
-            const p1 = stroke.points[stroke.points.length - 1];
-            const r = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-            ctx.beginPath();
-            ctx.arc(p0.x, p0.y, r, 0, Math.PI * 2);
-            ctx.stroke();
-            return;
-        }
-
-        if (stroke.tool === "line" && stroke.points.length >= 2) {
-            const p0 = stroke.points[0];
-            const p1 = stroke.points[stroke.points.length - 1];
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
-            return;
-        }
-
-        ctx.beginPath();
-        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-        for (let i = 1; i < stroke.points.length; i++) {
-            ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-        }
-        ctx.stroke();
-    }
-
-    // --- Pointer events ---
-    function getPointerPos(e) {
-        const rect = sketchCanvas.getBoundingClientRect();
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    }
-
-    sketchCanvas.addEventListener("pointerdown", function(e) {
-        e.preventDefault();
-        sketchCanvas.setPointerCapture(e.pointerId);
-        isDrawing = true;
-
-        const pos = getPointerPos(e);
-        currentStroke = {
-            tool: currentTool,
-            layer: document.getElementById("layer-select").value,
-            points: [pos],
-        };
+// =====================================================================
+// TOOLBAR
+// =====================================================================
+document.querySelectorAll(".tb[data-tool]").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".tb[data-tool]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentTool = btn.dataset.tool;
     });
+});
 
-    sketchCanvas.addEventListener("pointermove", function(e) {
-        if (!isDrawing || !currentStroke) return;
-        e.preventDefault();
+document.getElementById("btn-undo").addEventListener("click", () => {
+    if (strokes.length === 0) return;
+    strokes.pop();
+    redrawStrokes();
+});
 
-        const pos = getPointerPos(e);
-        currentStroke.points.push(pos);
+document.getElementById("btn-clear").addEventListener("click", () => {
+    if (strokes.length === 0) return;
+    if (strokes.length > 3 && !confirm("Clear all strokes?")) return;
+    strokes = [];
+    redrawStrokes();
+});
 
-        // Redraw with preview
-        redrawStrokes();
-        drawStrokeOnCanvas(currentStroke, PREVIEW_COLOR, 2);
+document.getElementById("btn-dxf").addEventListener("click", exportDXF);
 
-        // Throttled send of in-progress stroke
-        const now = Date.now();
-        if (now - lastSendTime > SEND_THROTTLE_MS) {
-            sendStroke(currentStroke, false);
-            lastSendTime = now;
-        }
-    });
+// =====================================================================
+// SETTINGS
+// =====================================================================
+document.getElementById("btn-settings").addEventListener("click", () => {
+    document.getElementById("settings-overlay").classList.add("open");
+});
+document.getElementById("settings-close").addEventListener("click", () => {
+    CFG.scale = parseFloat(document.getElementById("set-scale").value) || 0.1;
+    CFG.units = document.getElementById("set-units").value;
+    CFG.simplifyEpsilon = parseFloat(document.getElementById("set-simplify").value) || 0.005;
+    CFG.gridSpacing = parseInt(document.getElementById("set-grid").value) || 50;
+    CFG.snapToGrid = document.getElementById("set-snap").value === "1";
+    // Re-vectorize all strokes with new settings
+    for (const s of strokes) s.vectorized = vectorize(s.points, s.tool);
+    drawGrid();
+    redrawStrokes();
+    document.getElementById("settings-overlay").classList.remove("open");
+});
+document.getElementById("settings-overlay").addEventListener("click", (e) => {
+    if (e.target === document.getElementById("settings-overlay"))
+        document.getElementById("settings-close").click();
+});
 
-    sketchCanvas.addEventListener("pointerup", function(e) {
-        if (!isDrawing || !currentStroke) return;
-        e.preventDefault();
-        isDrawing = false;
+// =====================================================================
+// UTILS
+// =====================================================================
+function updateCount() {
+    document.getElementById("stroke-count").textContent = strokes.length + " stroke" + (strokes.length !== 1 ? "s" : "");
+}
 
-        if (currentStroke.points.length >= 2) {
-            strokes.push(currentStroke);
-            sendStroke(currentStroke, true);
-        }
+function toast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2000);
+}
 
-        currentStroke = null;
-        redrawStrokes();
-    });
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+window.addEventListener("resize", resizeCanvases);
+resizeCanvases();
 
-    sketchCanvas.addEventListener("pointercancel", function() {
-        isDrawing = false;
-        currentStroke = null;
-        redrawStrokes();
-    });
-
-    // --- WebSocket ---
-    function connectWebSocket() {
-        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        const url = protocol + "//" + location.hostname + ":" + (parseInt(location.port) + 1);
-
-        ws = new WebSocket(url);
-
-        ws.onopen = function() {
-            connected = true;
-            statusEl.textContent = "Connected";
-            statusEl.className = "connected";
-        };
-
-        ws.onclose = function() {
-            connected = false;
-            statusEl.textContent = "Disconnected";
-            statusEl.className = "disconnected";
-            setTimeout(connectWebSocket, WS_RECONNECT_DELAY);
-        };
-
-        ws.onerror = function() {
-            ws.close();
-        };
-
-        ws.onmessage = function(e) {
-            // Handle messages from server (e.g. confirmations)
-            try {
-                const msg = JSON.parse(e.data);
-                if (msg.type === "ack") {
-                    statusEl.textContent = "Connected - Synced";
-                }
-            } catch (_) {}
-        };
-    }
-
-    function sendStroke(stroke, finalized) {
-        if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-        const msg = {
-            type: finalized ? "stroke_complete" : "stroke_progress",
-            tool: stroke.tool,
-            layer: stroke.layer,
-            points: stroke.points,
-            canvas_width: sketchCanvas.clientWidth,
-            canvas_height: sketchCanvas.clientHeight,
-        };
-
-        ws.send(JSON.stringify(msg));
-    }
-
-    // --- Toolbar ---
-    document.querySelectorAll("#toolbar button[data-tool]").forEach(function(btn) {
-        btn.addEventListener("click", function() {
-            document.querySelectorAll("#toolbar button[data-tool]").forEach(function(b) {
-                b.classList.remove("active");
-            });
-            btn.classList.add("active");
-            currentTool = btn.dataset.tool;
-        });
-    });
-
-    document.getElementById("btn-undo").addEventListener("click", function() {
-        if (strokes.length === 0) return;
-        const removed = strokes.pop();
-        redrawStrokes();
-
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "undo" }));
-        }
-    });
-
-    document.getElementById("btn-clear").addEventListener("click", function() {
-        strokes = [];
-        redrawStrokes();
-
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "clear" }));
-        }
-    });
-
-    // Prevent default touch behaviors
-    document.addEventListener("touchmove", function(e) { e.preventDefault(); }, { passive: false });
-
-    // --- Init ---
-    window.addEventListener("resize", resizeCanvases);
-    resizeCanvases();
-    connectWebSocket();
 })();
 </script>
 </body>

@@ -1,104 +1,81 @@
-# Sketch-to-CAD: iPad to Rhino Live Linework
+# Sketch to CAD
 
-Sketch on your iPad over WiFi and see clean, drafted CAD linework appear in Rhino in real time.
+Sketch on your iPad and export clean, drafted CAD linework as DXF files that open directly in Rhino.
 
 ## How It Works
 
-```
-iPad (Safari)  ──WiFi/WebSocket──▶  Python Server  ──▶  .3dm File  ──▶  Rhino (live reload)
-```
+**No install required.** Open the web page, sketch with your finger or Apple Pencil, tap "Export DXF", and open the file in Rhino. Everything runs in your browser.
 
-1. **iPad** — Open a URL in Safari. Draw with touch using line, polyline, freehand, circle, and arc tools.
-2. **Server** — A Python server receives strokes via WebSocket, runs Douglas-Peucker simplification and geometric fitting, and writes clean curves to a `.3dm` file.
-3. **Rhino** — A companion script inside Rhino polls the `.3dm` file and live-reloads geometry into your model.
+```
+iPad Safari  →  Sketch  →  Vectorize (in browser)  →  Export DXF  →  Open in Rhino
+```
 
 ## Quick Start
 
-### 1. Install
+### Option 1: Open the HTML file directly
+
+Open `static/index.html` in Safari on your iPad. You can:
+- AirDrop the file to your iPad
+- Host it on any static web server (GitHub Pages, Netlify, etc.)
+- Email it to yourself and open in Safari
+
+### Option 2: Serve locally (if you have a computer available)
 
 ```bash
-pip install -r requirements.txt
+cd static
+python3 -m http.server 8080
 ```
 
-### 2. Start the server
-
-```bash
-python -m sketch_to_cad.server
-```
-
-You'll see output like:
-
-```
-  Sketch-to-CAD Server Running
-  Sketch UI : http://192.168.1.42:8080
-  WebSocket : ws://192.168.1.42:8081
-  Rhino file: /path/to/sketch_output.3dm
-```
-
-### 3. Connect your iPad
-
-Open the **Sketch UI** URL on your iPad's browser (Safari). Make sure your iPad and computer are on the same WiFi network. The status indicator in the top-right should turn green ("Connected").
-
-### 4. Set up live reload in Rhino
-
-**Option A: RhinoPython script**
-
-1. In Rhino, go to `Tools > PythonScript > Edit`
-2. Open `rhino_plugin/live_reload.py`
-3. Set `FILE_PATH` to match your `--output` path
-4. Run the script
-
-**Option B: Grasshopper timer**
-
-1. Open Grasshopper
-2. Add a GhPython component, paste `rhino_plugin/grasshopper_timer.py`
-3. Connect a Timer component (500ms interval)
-4. Set the `file_path` input to your `.3dm` output path
-
-### 5. Draw!
-
-Sketch on your iPad. Lines appear in Rhino.
+Then open `http://<your-computer-ip>:8080` on your iPad.
 
 ## Drawing Tools
 
 | Tool | Description |
 |------|-------------|
 | **Line** | Straight line from start to end point |
-| **Polyline** | Multi-segment line, simplified from your stroke |
-| **Freehand** | Free-form curve with light simplification |
+| **Poly** | Multi-segment polyline, simplified from your stroke |
+| **Free** | Freehand curve with light simplification |
 | **Circle** | Drag from center outward to set radius |
-| **Arc** | Draw an arc — uses start, midpoint, and endpoint |
+| **Arc** | Draw an arc through start, midpoint, and endpoint |
+| **Rect** | Drag to create a rectangle |
 
-## Configuration
+## Features
+
+- **Douglas-Peucker simplification** cleans up freehand strokes into clean linework
+- **DXF export** generates standard DXF files that open in Rhino, AutoCAD, etc.
+- **Layers** — assign strokes to Default, Construction, or Annotation layers
+- **Snap to grid** for precise placement
+- **Configurable scale** and units (mm, cm, m, inches, feet)
+- **Undo** and **Clear** controls
+- Works with **touch** and **Apple Pencil**
+
+## Workflow with Rhino
+
+1. Sketch on your iPad
+2. Tap **Export DXF**
+3. Transfer the .dxf file to your computer (AirDrop, iCloud, email, etc.)
+4. Open in Rhino: `File → Open` or `File → Import`
+5. Your sketch linework is now clean CAD geometry with layers intact
+
+## Settings
+
+Tap the gear icon to configure:
+- **Scale** — pixels to CAD units ratio (default 0.1)
+- **Units** — mm, cm, m, inches, or feet
+- **Simplify strength** — how aggressively freehand strokes are cleaned up
+- **Grid spacing** — visual grid density
+- **Snap to grid** — lock points to grid intersections
+
+## Advanced: Real-time sync with Rhino
+
+For live sync (sketch appears in Rhino as you draw), the `sketch_to_cad/` Python package provides a WebSocket server and rhino3dm bridge. See the Python source for details.
 
 ```bash
-python -m sketch_to_cad.server --help
-```
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--host` | `0.0.0.0` | Bind address |
-| `--http-port` | `8080` | Port for the iPad sketch UI |
-| `--ws-port` | `8081` | Port for WebSocket communication |
-| `--output` | `sketch_output.3dm` | Output Rhino file path |
-| `--scale` | `0.1` | Pixels-to-Rhino-units scale factor |
-| `-v` | off | Verbose logging |
-
-## Architecture
-
-```
-static/index.html          iPad sketch UI (HTML5 Canvas + touch + WebSocket)
-sketch_to_cad/
-  server.py                HTTP + WebSocket server
-  vectorizer.py            Stroke simplification & geometric fitting
-  rhino_bridge.py          rhino3dm file writer
-rhino_plugin/
-  live_reload.py           RhinoPython polling script for Rhino
-  grasshopper_timer.py     GhPython component for Grasshopper
+pip install -r requirements.txt
+python -m sketch_to_cad.server
 ```
 
 ## Requirements
 
-- Python 3.9+
-- Rhino 7 or 8 (for live reload)
-- iPad and computer on the same WiFi network
+- Any modern browser (Safari on iPad recommended)
+- Rhino 7/8 (or any CAD software that reads DXF) for opening exports
