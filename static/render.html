@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AI Architecture Render</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#0a0a0a;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro',system-ui,sans-serif;overflow:hidden;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#151515;border-bottom:1px solid #2a2a2a;flex-shrink:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
+header a{color:#888;text-decoration:none;font-size:13px;white-space:nowrap}
+header h1{font-size:15px;font-weight:600;white-space:nowrap;margin-right:auto}
+.btn{background:#222;color:#ddd;border:1px solid #333;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .15s}
+.btn:active{background:#333}
+.btn.primary{background:#2563eb;border-color:#3b82f6;color:#fff}
+.btn.primary:active{background:#1d4ed8}
+.btn.sm{padding:6px 10px;font-size:12px;border-radius:6px}
+.btn.active{background:#2563eb;border-color:#3b82f6;color:#fff}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* Upload / Source area */
+.source-area{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;min-height:0}
+.drop-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;border:2px dashed #333;border-radius:16px;width:calc(100% - 32px);height:calc(100% - 32px);max-width:600px;max-height:500px;transition:border-color .2s}
+.drop-zone.over{border-color:#3b82f6}
+.drop-zone svg{width:48px;height:48px;stroke:#555}
+.drop-zone p{color:#777;font-size:14px;text-align:center;padding:0 24px}
+.drop-zone .actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+.preview-container{position:absolute;inset:0;display:none;flex-direction:column}
+.preview-container.visible{display:flex}
+.image-viewport{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;min-height:0}
+.image-viewport img,.image-viewport canvas{max-width:100%;max-height:100%;object-fit:contain}
+
+/* Side-by-side mode */
+.compare-view{flex:1;display:none;min-height:0}
+.compare-view.visible{display:flex}
+.compare-pane{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;border-right:1px solid #222}
+.compare-pane:last-child{border-right:none}
+.compare-pane img{max-width:100%;max-height:100%;object-fit:contain}
+.compare-pane .label{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);padding:4px 10px;border-radius:6px;font-size:11px;color:#aaa}
+
+/* Controls panel */
+.controls{background:#151515;border-top:1px solid #2a2a2a;padding:10px 12px;flex-shrink:0}
+.control-row{display:flex;gap:8px;align-items:center;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.control-row+.control-row{margin-top:8px}
+.control-label{font-size:11px;color:#888;min-width:50px;flex-shrink:0}
+
+/* Style chips */
+.style-chip{background:#1a1a1a;border:1px solid #333;border-radius:20px;padding:6px 14px;font-size:12px;color:#ccc;cursor:pointer;white-space:nowrap;transition:all .15s}
+.style-chip.active{background:#2563eb;border-color:#3b82f6;color:#fff}
+.style-chip:active{transform:scale(.96)}
+
+/* Slider */
+.slider-group{display:flex;align-items:center;gap:8px;min-width:180px}
+.slider-group input[type=range]{flex:1;accent-color:#3b82f6;height:4px}
+.slider-group .val{font-size:11px;color:#999;min-width:28px;text-align:right}
+
+/* Prompt input */
+.prompt-row{display:flex;gap:8px}
+.prompt-input{flex:1;background:#1a1a1a;border:1px solid #333;border-radius:8px;padding:8px 12px;color:#e0e0e0;font-size:13px;font-family:inherit;resize:none;height:36px}
+.prompt-input:focus{outline:none;border-color:#3b82f6}
+
+/* Result overlay */
+.result-overlay{position:absolute;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:10;flex-direction:column;gap:12px}
+.result-overlay.visible{display:flex}
+.result-overlay img{max-width:95%;max-height:70%;object-fit:contain;border-radius:8px}
+
+/* Loading spinner */
+.spinner{display:none;flex-direction:column;align-items:center;gap:12px}
+.spinner.visible{display:flex}
+.spinner .ring{width:40px;height:40px;border:3px solid #333;border-top-color:#3b82f6;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinner .status{font-size:13px;color:#999}
+
+/* Toast */
+.toast-container{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);z-index:100}
+.toast{background:#333;color:#eee;padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* Settings modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:none;align-items:center;justify-content:center}
+.modal-overlay.visible{display:flex}
+.modal{background:#1a1a1a;border:1px solid #333;border-radius:16px;padding:20px;width:calc(100% - 32px);max-width:420px;max-height:80dvh;overflow-y:auto}
+.modal h2{font-size:16px;margin-bottom:16px}
+.modal .field{margin-bottom:14px}
+.modal .field label{display:block;font-size:12px;color:#888;margin-bottom:4px}
+.modal .field input,.modal .field select{width:100%;background:#111;border:1px solid #333;border-radius:8px;padding:8px 10px;color:#e0e0e0;font-size:13px}
+.modal .field input:focus,.modal .field select:focus{outline:none;border-color:#3b82f6}
+.modal .field .hint{font-size:11px;color:#666;margin-top:4px}
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html">&larr; Sketch</a>
+  <h1>AI Render</h1>
+  <button class="btn sm" id="btnCompare" style="display:none">Compare</button>
+  <button class="btn sm" id="btnSettings">Settings</button>
+</header>
+
+<div class="main">
+  <!-- Source input -->
+  <div class="source-area" id="sourceArea">
+    <div class="drop-zone" id="dropZone">
+      <svg viewBox="0 0 48 48" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="6" width="36" height="36" rx="4"/>
+        <path d="M6 34l10-10 8 8 6-6 12 12"/>
+        <circle cx="16" cy="18" r="3"/>
+      </svg>
+      <p>Drop an architectural sketch, floor plan, or photo<br><span style="font-size:12px;color:#555">or use one of the options below</span></p>
+      <div class="actions">
+        <button class="btn" id="btnUpload">Upload Image</button>
+        <button class="btn" id="btnCamera">Take Photo</button>
+        <button class="btn" id="btnFromSketch">From Sketch Tool</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+  </div>
+
+  <!-- Image preview -->
+  <div class="preview-container" id="previewContainer">
+    <div class="image-viewport" id="imageViewport">
+      <img id="sourceImage" alt="Source">
+      <div class="spinner" id="spinner">
+        <div class="ring"></div>
+        <div class="status">Generating render...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare view -->
+  <div class="compare-view" id="compareView">
+    <div class="compare-pane">
+      <div class="label">Original</div>
+      <img id="compareOriginal" alt="Original">
+    </div>
+    <div class="compare-pane">
+      <div class="label">AI Render</div>
+      <img id="compareRender" alt="Render">
+    </div>
+  </div>
+</div>
+
+<!-- Controls -->
+<div class="controls" id="controls">
+  <div class="control-row">
+    <span class="control-label">Style</span>
+    <div class="style-chip active" data-style="photorealistic">Photorealistic</div>
+    <div class="style-chip" data-style="modern">Modern</div>
+    <div class="style-chip" data-style="classical">Classical</div>
+    <div class="style-chip" data-style="minimalist">Minimalist</div>
+    <div class="style-chip" data-style="brutalist">Brutalist</div>
+    <div class="style-chip" data-style="watercolor">Watercolor</div>
+    <div class="style-chip" data-style="night">Night Scene</div>
+  </div>
+  <div class="control-row">
+    <span class="control-label">Strength</span>
+    <div class="slider-group">
+      <input type="range" id="sliderStrength" min="0.1" max="1.0" step="0.05" value="0.65">
+      <span class="val" id="valStrength">0.65</span>
+    </div>
+    <span class="control-label" style="margin-left:8px">Detail</span>
+    <div class="slider-group">
+      <input type="range" id="sliderDetail" min="1" max="50" step="1" value="30">
+      <span class="val" id="valDetail">30</span>
+    </div>
+  </div>
+  <div class="control-row prompt-row">
+    <input class="prompt-input" id="promptInput" type="text" placeholder="Describe the scene (optional): e.g. tropical garden, sunset lighting...">
+    <button class="btn primary" id="btnRender">Render</button>
+    <button class="btn sm" id="btnDownload" style="display:none">Save</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container"><div class="toast" id="toast"></div></div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h2>API Settings</h2>
+    <div class="field">
+      <label>AI Provider</label>
+      <select id="cfgProvider">
+        <option value="stability">Stability AI (Stable Diffusion)</option>
+        <option value="replicate">Replicate</option>
+        <option value="openai">OpenAI (DALL-E)</option>
+        <option value="custom">Custom Endpoint</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>API Key</label>
+      <input type="password" id="cfgApiKey" placeholder="sk-...">
+      <div class="hint">Stored locally in your browser only. Never sent to our server.</div>
+    </div>
+    <div class="field">
+      <label>Custom Endpoint URL</label>
+      <input type="url" id="cfgEndpoint" placeholder="https://api.example.com/v1/render">
+      <div class="hint">Only used when provider is set to Custom.</div>
+    </div>
+    <div class="field">
+      <label>Output Resolution</label>
+      <select id="cfgResolution">
+        <option value="512">512 &times; 512</option>
+        <option value="768">768 &times; 768</option>
+        <option value="1024" selected>1024 &times; 1024</option>
+        <option value="1536">1536 &times; 1536</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Negative Prompt</label>
+      <input type="text" id="cfgNegative" value="blurry, distorted, low quality, cartoon, anime, unrealistic proportions">
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="btn" id="btnCloseSettings">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- State ----------
+const state = {
+  sourceImage: null,   // data URL of source
+  renderImage: null,   // data URL of render result
+  style: 'photorealistic',
+  comparing: false
+};
+
+// ---------- Elements ----------
+const $ = id => document.getElementById(id);
+const dropZone      = $('dropZone');
+const sourceArea    = $('sourceArea');
+const previewCont   = $('previewContainer');
+const compareView   = $('compareView');
+const sourceImg     = $('sourceImage');
+const fileInput     = $('fileInput');
+const cameraInput   = $('cameraInput');
+const spinner       = $('spinner');
+const toastEl       = $('toast');
+const promptInput   = $('promptInput');
+const btnRender     = $('btnRender');
+const btnDownload   = $('btnDownload');
+const btnCompare    = $('btnCompare');
+const settingsModal = $('settingsModal');
+
+// ---------- Config persistence ----------
+function loadConfig() {
+  try {
+    return JSON.parse(localStorage.getItem('archRenderCfg') || '{}');
+  } catch { return {}; }
+}
+function saveConfig(patch) {
+  const cfg = { ...loadConfig(), ...patch };
+  localStorage.setItem('archRenderCfg', JSON.stringify(cfg));
+  return cfg;
+}
+function applyConfig() {
+  const c = loadConfig();
+  if (c.provider)   $('cfgProvider').value   = c.provider;
+  if (c.apiKey)     $('cfgApiKey').value      = c.apiKey;
+  if (c.endpoint)   $('cfgEndpoint').value    = c.endpoint;
+  if (c.resolution) $('cfgResolution').value  = c.resolution;
+  if (c.negative)   $('cfgNegative').value    = c.negative;
+}
+applyConfig();
+
+// ---------- Toast ----------
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
+
+// ---------- Style prompts ----------
+const stylePrompts = {
+  photorealistic: 'photorealistic architectural rendering, professional photography, natural lighting, high detail, 8k',
+  modern:         'modern contemporary architecture, clean lines, glass and steel, minimalist landscaping, architectural digest style',
+  classical:      'classical architecture, ornate details, columns, marble, warm golden light, traditional style',
+  minimalist:     'minimalist architecture, white walls, simple geometry, zen garden, soft diffused lighting',
+  brutalist:      'brutalist architecture, raw concrete, bold geometric forms, dramatic shadows, moody atmosphere',
+  watercolor:     'watercolor architectural illustration, soft washes, hand-painted, artistic rendering, architectural sketch style',
+  night:          'architectural night scene, dramatic lighting, warm interior glow, blue hour sky, landscape illumination'
+};
+
+// ---------- Image loading ----------
+function loadImage(file) {
+  const reader = new FileReader();
+  reader.onload = e => setSource(e.target.result);
+  reader.readAsDataURL(file);
+}
+
+function setSource(dataUrl) {
+  state.sourceImage = dataUrl;
+  state.renderImage = null;
+  sourceImg.src = dataUrl;
+  sourceArea.style.display = 'none';
+  previewCont.classList.add('visible');
+  compareView.classList.remove('visible');
+  btnCompare.style.display = 'none';
+  btnDownload.style.display = 'none';
+  state.comparing = false;
+  toast('Image loaded — adjust style and hit Render');
+}
+
+// Upload button
+$('btnUpload').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0]); });
+
+// Camera button
+$('btnCamera').addEventListener('click', () => cameraInput.click());
+cameraInput.addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0]); });
+
+// From sketch tool — load last exported canvas
+$('btnFromSketch').addEventListener('click', () => {
+  const saved = localStorage.getItem('sketchCanvasData');
+  if (saved) {
+    setSource(saved);
+  } else {
+    toast('No sketch found — draw something in the Sketch tool first');
+  }
+});
+
+// Drag and drop
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) loadImage(file);
+});
+
+// ---------- Style chips ----------
+document.querySelectorAll('.style-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.style = chip.dataset.style;
+  });
+});
+
+// ---------- Sliders ----------
+$('sliderStrength').addEventListener('input', e => $('valStrength').textContent = e.target.value);
+$('sliderDetail').addEventListener('input', e => $('valDetail').textContent = e.target.value);
+
+// ---------- Settings ----------
+$('btnSettings').addEventListener('click', () => { applyConfig(); settingsModal.classList.add('visible'); });
+$('btnCloseSettings').addEventListener('click', () => {
+  saveConfig({
+    provider:   $('cfgProvider').value,
+    apiKey:     $('cfgApiKey').value,
+    endpoint:   $('cfgEndpoint').value,
+    resolution: $('cfgResolution').value,
+    negative:   $('cfgNegative').value
+  });
+  settingsModal.classList.remove('visible');
+  toast('Settings saved');
+});
+settingsModal.addEventListener('click', e => { if (e.target === settingsModal) $('btnCloseSettings').click(); });
+
+// ---------- Build prompt ----------
+function buildPrompt() {
+  const base = stylePrompts[state.style] || stylePrompts.photorealistic;
+  const user = promptInput.value.trim();
+  return `architectural rendering: ${user ? user + ', ' : ''}${base}`;
+}
+
+// ---------- Image to base64 (no prefix) ----------
+function dataUrlToBase64(dataUrl) {
+  return dataUrl.split(',')[1];
+}
+
+// ---------- Resize image for API ----------
+function resizeForApi(dataUrl, maxSize) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const size = parseInt(maxSize) || 1024;
+      const scale = Math.min(size / img.width, size / img.height, 1);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(c.toDataURL('image/png'));
+    };
+    img.src = dataUrl;
+  });
+}
+
+// ---------- API calls ----------
+async function callStabilityApi(cfg, imageB64, prompt, negative, strength, steps) {
+  const formData = new FormData();
+  // Convert base64 to blob
+  const byteString = atob(imageB64);
+  const ab = new ArrayBuffer(byteString.length);
+  const ia = new Uint8Array(ab);
+  for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+  formData.append('init_image', new Blob([ab], { type: 'image/png' }), 'sketch.png');
+  formData.append('init_image_mode', 'IMAGE_STRENGTH');
+  formData.append('image_strength', 1 - strength);
+  formData.append('text_prompts[0][text]', prompt);
+  formData.append('text_prompts[0][weight]', '1');
+  if (negative) {
+    formData.append('text_prompts[1][text]', negative);
+    formData.append('text_prompts[1][weight]', '-1');
+  }
+  formData.append('cfg_scale', '7');
+  formData.append('steps', String(steps));
+  formData.append('samples', '1');
+
+  const res = await fetch('https://api.stability.ai/v1/generation/stable-diffusion-xl-1024-v1-0/image-to-image', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${cfg.apiKey}`, 'Accept': 'application/json' },
+    body: formData
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Stability API error ${res.status}`);
+  }
+  const data = await res.json();
+  return 'data:image/png;base64,' + data.artifacts[0].base64;
+}
+
+async function callReplicateApi(cfg, imageB64, prompt, negative, strength, steps) {
+  const body = {
+    version: 'a4a8bafd6089e1716b06057c42b19378f0571f86d640e5f286e2270dff3365e5',
+    input: {
+      image: 'data:image/png;base64,' + imageB64,
+      prompt: prompt,
+      negative_prompt: negative,
+      strength: strength,
+      num_inference_steps: steps,
+      guidance_scale: 7.5
+    }
+  };
+  const res = await fetch('https://api.replicate.com/v1/predictions', {
+    method: 'POST',
+    headers: { 'Authorization': `Token ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(`Replicate API error ${res.status}`);
+  let prediction = await res.json();
+
+  // Poll for completion
+  while (prediction.status !== 'succeeded' && prediction.status !== 'failed') {
+    await new Promise(r => setTimeout(r, 2000));
+    const poll = await fetch(prediction.urls.get, {
+      headers: { 'Authorization': `Token ${cfg.apiKey}` }
+    });
+    prediction = await poll.json();
+    spinner.querySelector('.status').textContent = `Rendering... (${prediction.status})`;
+  }
+  if (prediction.status === 'failed') throw new Error('Replicate prediction failed');
+
+  // Fetch the output image and convert to data URL
+  const imgUrl = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
+  const imgRes = await fetch(imgUrl);
+  const blob = await imgRes.blob();
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function callOpenAiApi(cfg, imageB64, prompt, negative, strength, steps) {
+  // Use OpenAI images/edits (DALL-E 2) or generations
+  const byteString = atob(imageB64);
+  const ab = new ArrayBuffer(byteString.length);
+  const ia = new Uint8Array(ab);
+  for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+
+  const formData = new FormData();
+  formData.append('image', new Blob([ab], { type: 'image/png' }), 'sketch.png');
+  formData.append('prompt', prompt);
+  formData.append('n', '1');
+  formData.append('size', `${cfg.resolution || 1024}x${cfg.resolution || 1024}`);
+  formData.append('response_format', 'b64_json');
+
+  const res = await fetch('https://api.openai.com/v1/images/edits', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${cfg.apiKey}` },
+    body: formData
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `OpenAI API error ${res.status}`);
+  }
+  const data = await res.json();
+  return 'data:image/png;base64,' + data.data[0].b64_json;
+}
+
+async function callCustomApi(cfg, imageB64, prompt, negative, strength, steps) {
+  const res = await fetch(cfg.endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${cfg.apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      image: imageB64,
+      prompt,
+      negative_prompt: negative,
+      strength,
+      steps,
+      width: parseInt(cfg.resolution) || 1024,
+      height: parseInt(cfg.resolution) || 1024
+    })
+  });
+  if (!res.ok) throw new Error(`Custom API error ${res.status}`);
+  const data = await res.json();
+  // Expect { image: "base64..." } or { url: "..." }
+  if (data.image) return 'data:image/png;base64,' + data.image;
+  if (data.url) {
+    const imgRes = await fetch(data.url);
+    const blob = await imgRes.blob();
+    return new Promise(resolve => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.readAsDataURL(blob);
+    });
+  }
+  throw new Error('Unexpected response format from custom API');
+}
+
+// ---------- Demo render (no API key) ----------
+function demoRender(sourceDataUrl, style) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d');
+
+      // Draw original
+      ctx.drawImage(img, 0, 0);
+
+      // Apply style-based color grading effect
+      const imageData = ctx.getImageData(0, 0, c.width, c.height);
+      const d = imageData.data;
+
+      const tints = {
+        photorealistic: [1.0, 1.0, 0.95, 1.1],    // warm
+        modern:         [0.95, 1.0, 1.1, 1.2],     // cool blue
+        classical:      [1.1, 1.0, 0.85, 1.0],     // golden
+        minimalist:     [1.05, 1.05, 1.05, 1.3],   // bright
+        brutalist:      [0.9, 0.9, 0.9, 0.8],      // dark, desaturated
+        watercolor:     [1.05, 0.95, 1.0, 1.1],    // soft
+        night:          [0.7, 0.75, 1.1, 0.7]       // blue-dark
+      };
+      const [rr, gg, bb, bright] = tints[style] || tints.photorealistic;
+
+      for (let i = 0; i < d.length; i += 4) {
+        d[i]   = Math.min(255, d[i]   * rr * bright);
+        d[i+1] = Math.min(255, d[i+1] * gg * bright);
+        d[i+2] = Math.min(255, d[i+2] * bb * bright);
+      }
+      ctx.putImageData(imageData, 0, 0);
+
+      // Add an overlay with style label
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(0, c.height - 40, c.width, 40);
+      ctx.fillStyle = '#fff';
+      ctx.font = '14px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Demo: ${style} style — configure API key in Settings for full AI renders`, c.width / 2, c.height - 15);
+
+      resolve(c.toDataURL('image/png'));
+    };
+    img.src = sourceDataUrl;
+  });
+}
+
+// ---------- Render ----------
+btnRender.addEventListener('click', async () => {
+  if (!state.sourceImage) { toast('Load an image first'); return; }
+
+  const cfg = loadConfig();
+  const prompt   = buildPrompt();
+  const negative = $('cfgNegative').value;
+  const strength = parseFloat($('sliderStrength').value);
+  const steps    = parseInt($('sliderDetail').value);
+
+  // Show preview with spinner
+  state.comparing = false;
+  compareView.classList.remove('visible');
+  previewCont.classList.add('visible');
+  spinner.classList.add('visible');
+  spinner.querySelector('.status').textContent = 'Generating render...';
+  btnRender.disabled = true;
+
+  try {
+    let result;
+    if (!cfg.apiKey) {
+      // Demo mode — apply local color grading
+      toast('Demo mode — add API key in Settings for real AI renders');
+      await new Promise(r => setTimeout(r, 1500));
+      result = await demoRender(state.sourceImage, state.style);
+    } else {
+      const resized = await resizeForApi(state.sourceImage, cfg.resolution || 1024);
+      const b64 = dataUrlToBase64(resized);
+      const provider = cfg.provider || 'stability';
+
+      if (provider === 'stability')  result = await callStabilityApi(cfg, b64, prompt, negative, strength, steps);
+      else if (provider === 'replicate') result = await callReplicateApi(cfg, b64, prompt, negative, strength, steps);
+      else if (provider === 'openai')    result = await callOpenAiApi(cfg, b64, prompt, negative, strength, steps);
+      else if (provider === 'custom')    result = await callCustomApi(cfg, b64, prompt, negative, strength, steps);
+    }
+
+    state.renderImage = result;
+    sourceImg.src = result;
+    btnCompare.style.display = '';
+    btnDownload.style.display = '';
+    toast('Render complete');
+  } catch (err) {
+    toast('Error: ' + err.message);
+    console.error(err);
+  } finally {
+    spinner.classList.remove('visible');
+    btnRender.disabled = false;
+  }
+});
+
+// ---------- Compare ----------
+btnCompare.addEventListener('click', () => {
+  if (!state.renderImage || !state.sourceImage) return;
+  state.comparing = !state.comparing;
+  if (state.comparing) {
+    previewCont.classList.remove('visible');
+    compareView.classList.add('visible');
+    $('compareOriginal').src = state.sourceImage;
+    $('compareRender').src = state.renderImage;
+    btnCompare.textContent = 'Single';
+  } else {
+    compareView.classList.remove('visible');
+    previewCont.classList.add('visible');
+    sourceImg.src = state.renderImage;
+    btnCompare.textContent = 'Compare';
+  }
+});
+
+// ---------- Download ----------
+btnDownload.addEventListener('click', () => {
+  if (!state.renderImage) return;
+  const a = document.createElement('a');
+  a.href = state.renderImage;
+  const ts = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
+  a.download = `render_${state.style}_${ts}.png`;
+  a.click();
+  toast('Image saved');
+});
+
+// ---------- Back to source on image click ----------
+sourceImg.addEventListener('click', () => {
+  if (state.renderImage && sourceImg.src === state.renderImage) {
+    sourceImg.src = state.sourceImage;
+  } else if (state.renderImage) {
+    sourceImg.src = state.renderImage;
+  }
+});
+
+// ---------- Prevent bounce / zoom ----------
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => {
+  if (e.target.closest('.controls') || e.target.closest('.modal')) return;
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+</script>
+</body>
+</html>

@@ -142,6 +142,7 @@
     <button class="tb danger" id="btn-clear">Clear</button>
     <div class="sep"></div>
     <button class="tb export-btn" id="btn-dxf">Export DXF</button>
+    <button class="tb export-btn" id="btn-ai-render" style="background:#2563eb;border-color:#3b82f6">AI Render</button>
     <button class="tb" id="btn-settings">&#9881;</button>
     <span id="stroke-count">0 strokes</span>
 </div>
@@ -599,6 +600,17 @@ document.getElementById("btn-clear").addEventListener("click", () => {
 });
 
 document.getElementById("btn-dxf").addEventListener("click", exportDXF);
+
+document.getElementById("btn-ai-render").addEventListener("click", () => {
+    // Save canvas to localStorage so the render tool can load it
+    const sketchCanvas = document.getElementById("sketch-canvas");
+    try {
+        localStorage.setItem("sketchCanvasData", sketchCanvas.toDataURL("image/png"));
+        window.location.href = "render.html";
+    } catch (e) {
+        toast("Could not export canvas: " + e.message);
+    }
+});
 
 // =====================================================================
 // SETTINGS

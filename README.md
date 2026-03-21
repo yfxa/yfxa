@@ -66,6 +66,35 @@ Tap the gear icon to configure:
 - **Grid spacing** — visual grid density
 - **Snap to grid** — lock points to grid intersections
 
+## AI Architecture Render
+
+Turn your sketches and photos into photorealistic architectural visualizations. Tap the **AI Render** button in the sketch toolbar, or open `static/render.html` directly.
+
+### Input Methods
+- **From Sketch Tool** — automatically transfers your current canvas
+- **Upload Image** — load a floor plan, elevation, or photo from your iPad
+- **Take Photo** — capture a physical sketch or site photo with your camera
+
+### Render Styles
+Photorealistic, Modern, Classical, Minimalist, Brutalist, Watercolor, Night Scene
+
+### Controls
+- **Strength** — how much the AI transforms the original (0.1 = subtle, 1.0 = full reimagine)
+- **Detail** — inference steps (higher = more detail, slower)
+- **Prompt** — optional text to guide the scene (e.g. "tropical garden, sunset lighting")
+- **Compare** — side-by-side original vs. render view
+
+### API Setup
+Tap **Settings** in the render tool to configure your AI provider:
+- **Stability AI** (Stable Diffusion XL)
+- **Replicate**
+- **OpenAI** (DALL-E)
+- **Custom endpoint**
+
+Your API key is stored locally in your browser and never leaves your device.
+
+Without an API key, a demo mode applies local color grading effects to preview the workflow.
+
 ## Advanced: Real-time sync with Rhino
 
 For live sync (sketch appears in Rhino as you draw), the `sketch_to_cad/` Python package provides a WebSocket server and rhino3dm bridge. See the Python source for details.
