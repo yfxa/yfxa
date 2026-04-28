@@ -79,3 +79,21 @@ python -m sketch_to_cad.server
 
 - Any modern browser (Safari on iPad recommended)
 - Rhino 7/8 (or any CAD software that reads DXF) for opening exports
+
+## Rhino plugin: MultiPipe SubD Aggregate
+
+`rhino_plugin/multipipe_subd_aggregate.py` is a Rhino 8 Python script that
+tiles a "module" of curves across every face of a SubD surface and runs
+`_MultiPipe` over the result, producing a smooth structural lattice that
+follows the host SubD (similar to triangulated/woven SubD shells).
+
+Run it in Rhino 8 with:
+
+```
+_-RunPythonScript "<path>/rhino_plugin/multipipe_subd_aggregate.py"
+```
+
+Pick the SubD, pick the module curves (drawn flat in XY), then enter a pipe
+radius and per-face subdivision count. Endpoints that lie on the unit-cell
+boundary line up with neighbouring faces, so MultiPipe builds continuous
+joints across the surface.
